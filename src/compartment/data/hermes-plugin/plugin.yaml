@@ -1,15 +1,16 @@
 name: compartment
 version: 4.17.0
-description: "Compartment - high-security, fully offline, encrypted vector memory. AEAD-encrypted vault, locked-by-default after restart, native Hermes provider, no API key."
+description: "Compartment - high-security, fully offline, encrypted vector memory and versioned documents. AEAD-encrypted vault, locked-by-default after restart, native Hermes provider, no API key."
+requires_hermes: ">=0.20.1"
 # The engine. `hermes plugins install compartment` (the plugin catalog) and
 # `hermes memory setup` install it into the Hermes environment from this
 # line; `compartment integrate hermes` installs it itself, so there it is
-# already satisfied. The floor is the oldest release that shipped this
-# exact provider, not the newest: Hermes resolves plugin dependencies
-# behind a two-week age filter, so a floor younger than that refuses to
-# install for two weeks.
+# already satisfied. 4.17.0 is the oldest release that ships the encrypted
+# document tools (`doc_put`, `doc_get`, `doc_search`, `doc_list`) and
+# `doc_id` / `doc_section` memory grounding called by this provider, capped
+# below 5.0 per Hermes's dependency policy.
 pip_dependencies:
-  - "compartment>=4.9.3"
+  - "compartment>=4.17.0,<5"
 requires_env: []
 hooks:
   - on_session_switch

@@ -17,8 +17,10 @@ By hand, the same thing in four steps:
 
 Hermes then gets: automatic recall injected before each turn (prefetch),
 automatic encrypted persistence of each turn (sync_turn - Hermes dispatches
-it on its own serialized background worker), and three agent tools
-(compartment_search / compartment_store / compartment_forget).
+it on its own serialized background worker), and seven agent tools
+(compartment_search, compartment_store, compartment_forget,
+compartment_doc_put, compartment_doc_get, compartment_doc_search,
+compartment_doc_list).
 Everything is local, offline, and AEAD-encrypted at rest; if the machine
 restarts, the vault is locked until `compartment unlock` is run again.
 """
@@ -406,21 +408,32 @@ class CompartmentMemoryProvider(MemoryProvider):
                     return json.dumps(v.search(args["query"], caller=_CALLER,
                                                top_k=int(args.get("top_k", 6))))
                 if tool_name == "compartment_store":
-                    return json.dumps(v.store(
-                        args["text"], caller=_CALLER,
+                    store_kwargs = dict(
+                        caller=_CALLER,
                         namespace=_NAMESPACE,
                         tags=args.get("tags", []),
                         importance=float(args.get("importance", 0.6)),
                         kind=args.get("kind") or "fact",
                         supersedes=args.get("supersedes"),
-                        doc_id=args.get("doc_id"),
-                        doc_section=args.get("doc_section"),
                         # The refusal's split advice must name a tool this
                         # surface actually has - there is no batch tool here.
-                        _split_hint="call compartment_store once per claim"))
+                        _split_hint="call compartment_store once per claim",
+                    )
+                    if args.get("doc_id") is not None:
+                        store_kwargs["doc_id"] = args["doc_id"]
+                    if args.get("doc_section") is not None:
+                        store_kwargs["doc_section"] = args["doc_section"]
+                    return json.dumps(v.store(args["text"], **store_kwargs))
                 if tool_name == "compartment_forget":
                     return json.dumps(v.forget(args["record_id"], caller=_CALLER,
                                                shred=bool(args.get("shred", False))))
+                if tool_name in ("compartment_doc_put", "compartment_doc_get",
+                                 "compartment_doc_search", "compartment_doc_list"):
+                    if not hasattr(v, "doc_put"):
+                        return json.dumps({
+                            "error": "UpgradeRequired",
+                            "message": "Compartment >=4.17.0 is required for document tools.",
+                        })
                 if tool_name == "compartment_doc_put":
                     return json.dumps(v.doc_put(
                         path=args["path"], content=args["content"],

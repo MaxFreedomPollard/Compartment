@@ -233,5 +233,5 @@ def test_the_upstream_hermes_plugin_yaml_matches_the_package():
     up = ROOT / "integrations" / "hermes" / "upstream" / "plugin.yaml"
     assert _yaml_version(up) == _version()
     shipped = PLUGIN_YAMLS[0].read_text(encoding="utf-8")
-    floor = re.search(r'"compartment>=([0-9.]+)"', shipped).group(1)
-    assert f'"compartment>={floor}"' in up.read_text(encoding="utf-8")
+    spec = re.search(r'"(compartment>=[^"]+)"', shipped).group(1)
+    assert f'"{spec}"' in up.read_text(encoding="utf-8")
