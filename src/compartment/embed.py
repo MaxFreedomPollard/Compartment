@@ -371,12 +371,23 @@ class Embedder:
         self.prefix_query = info.prefix_query
         self.prefix_passage = info.prefix_passage
         self.model_sha256 = info.sha256
-        self.tok = Tokenizer.from_file(str(info.tokenizer))
-        self.tok.enable_truncation(max_length=512)
-        # Padding is done here, per batch, in _infer. The tokenizer's own
-        # padding pads a batch out to its longest member, which is exactly the
-        # waste the length-sorted packing below exists to avoid.
-        self.tok.no_padding()
+        tok = Tokenizer.from_file(str(info.tokenizer))
+        if hasattr(tok, "compile"):
+            # tokenizers 1.0+ split configuration (Tokenizer) from execution
+            # (CompiledTokenizer). Padding is still done per batch in _infer.
+            from tokenizers import Truncation
+            tok.truncation = Truncation(max_length=512)
+            tok.padding = None
+            self.tok = tok.compile()
+            self._tok_v1 = True
+        else:
+            tok.enable_truncation(max_length=512)
+            # Padding is done here, per batch, in _infer. The tokenizer's own
+            # padding pads a batch out to its longest member, which is exactly
+            # the waste the length-sorted packing below exists to avoid.
+            tok.no_padding()
+            self.tok = tok
+            self._tok_v1 = False
         # The tokenizer is one mutable object: chunk() switches truncation off
         # and back on around its call. Inference runs concurrently just fine,
         # so the lock covers the tokenizer only, not the session.
@@ -486,21 +497,43 @@ class Embedder:
         # surrogate is one code point for one, so its offsets index this.
         text = well_formed(text)
         with self._tok_lock:
-            self.tok.no_truncation()
-            try:
-                enc = self.tok.encode(text, add_special_tokens=False)
-            finally:
-                self.tok.enable_truncation(max_length=512)
+            if self._tok_v1:
+                enc = self.tok.encode(text, add_special_tokens=False,
+                                      truncation=None, padding=None)
+            else:
+                self.tok.no_truncation()
+                try:
+                    enc = self.tok.encode(text, add_special_tokens=False)
+                finally:
+                    self.tok.enable_truncation(max_length=512)
         ids = enc.ids
         if len(ids) <= window:
             return [text]
-        offs = enc.offsets
+        offs = getattr(enc, "offsets", None)
+        if offs is None:
+            # tokenizers 1.0+ removed Encoding.offsets; align non-whitespace
+            # spans back to token counts so every window slices verbatim text
+            # on clean word boundaries without splitting mid-word.
+            cap_tokens = window + (max_chunks - 1) * stride
+            spans = [(m.start(), m.end()) for m in re.finditer(r"\S{1,64}", text)]
+            if not spans:
+                return [text]
+            spans = spans[:cap_tokens]
+            with self._tok_lock:
+                span_encs = self.tok.encode_batch(
+                    [text[s:e] for s, e in spans],
+                    add_special_tokens=False, truncation=None, padding=None,
+                )
+            offs = []
+            for span, se in zip(spans, span_encs):
+                offs.extend([span] * max(1, len(se.ids)))
         out: list[str] = []
+        n = len(offs)
         start = 0
-        while start < len(ids) and len(out) < max_chunks:
-            end = min(start + window, len(ids))
+        while start < n and len(out) < max_chunks:
+            end = min(start + window, n)
             out.append(text[offs[start][0]:offs[end - 1][1]])
-            if end >= len(ids):
+            if end >= n:
                 break
             start += stride
         return out

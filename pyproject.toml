@@ -37,7 +37,10 @@ dependencies = [
     "pynacl>=1.5",
     "argon2-cffi>=23.1",
     "onnxruntime>=1.17",
-    "tokenizers>=0.15",
+    # Both majors: tokenizers 1.0 removed Tokenizer.enable_truncation/no_padding
+    # and Encoding.offsets in favour of CompiledTokenizer; embed.py supports both
+    # 0.x and 1.x so lowest-dependencies and latest installs share the same wheel.
+    "tokenizers>=0.15,<2",
     "numpy>=1.26",
     # Both majors. mcp 2.0 (2026-07-28) removed mcp.server.fastmcp in favour
     # of mcp.server.mcpserver; server.py imports whichever is present, so the
