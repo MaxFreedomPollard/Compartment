@@ -123,8 +123,14 @@ def no_real_session_store(monkeypatch, tmp_path):
     forty a run. The teardown destroys this store's, and that of the store
     the test pointed COMPARTMENT_SESSION_DIR at if it is under tmp_path.
     """
+    from compartment import session
     store = tmp_path / "session-store"
     monkeypatch.setenv("COMPARTMENT_SESSION_DIR", str(store))
+    # Isolate the macOS login keychain path watched by watch_signature() so
+    # unrelated OS writes to ~/Library/Keychains/login.keychain-db on CI
+    # runners cannot trigger spurious lock detections during tests.
+    monkeypatch.setattr(session, "_login_keychain",
+                        lambda: tmp_path / "login.keychain-db")
     yield
     forget_session_holder(store)
     # Plain strings, and best effort: a test that patched pathlib.Path or
@@ -284,6 +290,8 @@ def assert_guards_in_force(tmp_path) -> None:
         assert pathlib.Path(os.environ.get(name, "/")).is_relative_to(
             tmp_path), f"{name} is {os.environ.get(name)!r}"
     assert _claude_desktop.config_path().is_relative_to(tmp_path)
+    from compartment import session
+    assert session._login_keychain().is_relative_to(tmp_path)
 
 
 @pytest.fixture()

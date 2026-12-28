@@ -228,11 +228,17 @@ def test_a_daemon_that_stops_answering_does_not_hang_its_clients(
     and never closes the connection. The hello and every request waited for
     its reply with no limit, and in the server the waiting call holds the
     tool gate, so every memory tool hung behind it."""
+    r = RemoteEmbedder.connect()
+    assert r is not None and r.shared and r.daemon_pid
+    r.embed_query("warm up")
+    assert r.shared and r.daemon_pid
+    pid = r.daemon_pid
+    # Shorten the limits only after the daemon has started and loaded the
+    # model: on slower CI runners (such as macOS Intel), cold model load
+    # takes more than 0.3 s and caused warm-up itself to time out and fall
+    # back locally before SIGSTOP.
     monkeypatch.setattr(embed_daemon, "_HELLO_TIMEOUT", 0.3, raising=False)
     monkeypatch.setattr(embed_daemon, "_REQUEST_TIMEOUT", 0.3, raising=False)
-    r = RemoteEmbedder.connect()
-    r.embed_query("warm up")
-    pid = r.daemon_pid
     q = "where is the router passphrase"
     os.kill(pid, signal.SIGSTOP)
     try:

@@ -567,6 +567,10 @@ def credential_path(vault_path: str) -> Path:
     return session_dir() / _name_for(vault_path)
 
 
+def _login_keychain() -> Path:
+    return Path.home() / "Library" / "Keychains" / "login.keychain-db"
+
+
 def watch_signature(vault_path: str) -> tuple:
     """A value that changes whenever this vault's stored credential may have:
     the boot-session file written or deleted, a Keychain credential added or
@@ -582,10 +586,8 @@ def watch_signature(vault_path: str) -> tuple:
     puts a password when no keychain is named. Adding or deleting an item
     rewrites that file; reading one does not, so the panel's own look-ups
     never set this off."""
-    login_keychain = (Path.home() / "Library" / "Keychains"
-                      / "login.keychain-db")
     return (file_signature(credential_path(vault_path)),
-            file_signature(login_keychain) if sys.platform == "darwin"
+            file_signature(_login_keychain()) if sys.platform == "darwin"
             else None,
             bool(env("PASSPHRASE")))
 
